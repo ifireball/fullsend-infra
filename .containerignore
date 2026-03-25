@@ -1,0 +1,55 @@
+# Git directory and history
+.git/
+.gitignore
+.gitattributes
+
+# CI/CD and development configs
+.github/
+.gitlab-ci.yml
+.travis.yml
+.circleci/
+.claude/
+
+# Documentation
+*.md
+docs/
+LICENSE
+CONTRIBUTING.md
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Build artifacts and dependencies
+node_modules/
+vendor/
+*.pyc
+__pycache__/
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Test files and coverage
+*_test.go
+*_test.py
+coverage/
+*.coverprofile
+.coverage
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.log

@@ -1,0 +1,51 @@
+name: Container Tests
+
+on:
+  push:
+    branches: [ main, worktree-* ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Build and Test UBI Container
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.25'
+        cache: true
+
+    - name: Download Go dependencies
+      run: go mod download
+
+    - name: Verify Go modules
+      run: go mod verify
+
+    - name: Run container tests
+      run: go test -v -timeout 30m ./...
+      env:
+        # Testcontainers uses Docker on GitHub Actions
+        DOCKER_HOST: unix:///var/run/docker.sock
+
+    - name: Build container image standalone
+      run: docker build -t ubi-claude-dev:latest -f Containerfile .
+
+    - name: Verify container tools
+      run: |
+        echo "=== Verifying container tools ==="
+        docker run --rm ubi-claude-dev:latest git --version
+        docker run --rm ubi-claude-dev:latest gcc --version
+        docker run --rm ubi-claude-dev:latest python3 --version
+        docker run --rm ubi-claude-dev:latest go version
+        docker run --rm ubi-claude-dev:latest node --version
+        docker run --rm ubi-claude-dev:latest jq --version
+        docker run --rm ubi-claude-dev:latest yq --version
+        docker run --rm ubi-claude-dev:latest claude --version
+        echo "=== All tools verified ==="
