@@ -1,0 +1,6 @@
+# Mise configuration for fullsend-infra UBI container project
+# https://mise.jdx.dev/
+
+[tools]
+# Go toolchain for running container tests
+go = "1.23"
