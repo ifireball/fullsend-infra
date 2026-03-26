@@ -19,24 +19,18 @@ LABEL description="UBI 10 development container with Claude Code and build tools
 LABEL version="1.0"
 
 # ============================================================================
-# Layer 1: Repository Configuration
-# ============================================================================
-# Enable CodeReady Builder repository for additional development packages
-# (required for python3-devel and other -devel packages)
-RUN dnf install -y dnf-plugins-core && \
-    dnf config-manager --set-enabled codeready-builder-for-rhel-10-x86_64-rpms && \
-    dnf clean all
-
-# ============================================================================
-# Layer 2: System Packages from UBI Repositories
+# Layer 1: System Packages from UBI Repositories
 # ============================================================================
 # Install all system packages using latest versions from UBI repositories.
 # We group installations to optimize layer caching:
 # - git: Version control (v2.45 from BaseOS)
 # - Development Tools: Comprehensive C/C++ toolchain (GCC 14.2, G++ 14.2)
-# - Python: Python 3.12 with pip and development headers
+# - Python: Python 3.12 with pip and development headers (python3-devel from CodeReady Builder)
 # - Golang: Go 1.23/1.24 via go-toolset
 # - Node.js: Node.js 18+ from modular streams
+#
+# Note: python3-devel requires the UBI CodeReady Builder repository
+# which is enabled inline using --enablerepo flag
 RUN dnf install -y \
         # Version Control
         git \
@@ -48,23 +42,25 @@ RUN dnf install -y \
         # Python Development
         python3 \
         python3-pip \
-        python3-devel \
-        # Golang Development
-        go-toolset \
-        # Node.js Runtime and Package Manager
-        nodejs \
-        npm \
         # Build and Download Utilities
         tar \
         gzip \
         curl \
-        ca-certificates && \
+        ca-certificates \
+        # Golang Development
+        go-toolset \
+        # Node.js Runtime and Package Manager
+        nodejs \
+        npm && \
+    # Install python3-devel from CodeReady Builder repository
+    dnf install -y --enablerepo=codeready-builder-for-ubi-10-x86_64-rpms \
+        python3-devel && \
     # Aggressive cache cleanup to minimize image size
     dnf clean all && \
     rm -rf /var/cache/dnf
 
 # ============================================================================
-# Layer 3: jq Installation (Pinned External Binary)
+# Layer 2: jq Installation (Pinned External Binary)
 # ============================================================================
 # Install jq 1.8.1 from GitHub releases with SHA256 verification
 # jq is a lightweight and flexible command-line JSON processor
@@ -74,7 +70,7 @@ RUN curl -fsSL -o /usr/local/bin/jq \
     chmod +x /usr/local/bin/jq
 
 # ============================================================================
-# Layer 4: yq Installation (Pinned External Binary)
+# Layer 3: yq Installation (Pinned External Binary)
 # ============================================================================
 # Install yq v4.52.4 from GitHub releases with SHA256 verification
 # yq is a portable command-line YAML/JSON/XML processor
@@ -87,7 +83,7 @@ RUN curl -fsSL -o /tmp/yq.tar.gz \
     rm -f /tmp/yq.tar.gz
 
 # ============================================================================
-# Layer 5: Claude Code Installation (Pinned npm Package)
+# Layer 4: Claude Code Installation (Pinned npm Package)
 # ============================================================================
 # Install Claude Code 2.1.83 globally via npm
 # Claude Code is an AI-powered development assistant
@@ -95,7 +91,7 @@ RUN npm install -g @anthropic-ai/claude-code@2.1.83 && \
     npm cache clean --force
 
 # ============================================================================
-# Layer 6: Version Verification
+# Layer 5: Version Verification
 # ============================================================================
 # Verify all installed tools are working correctly
 # This will fail the build if any tool is missing or broken
