@@ -34,11 +34,12 @@ LABEL version="1.0"
 RUN dnf install -y \
         # Version Control
         git \
-        # C/C++ Development - @development-tools includes gcc, g++, make, etc.
-        @development-tools \
+        # C/C++ Development
         gcc \
         gcc-c++ \
         make \
+        diffutils \
+        patch \
         # Python Development
         python3 \
         python3-pip \
