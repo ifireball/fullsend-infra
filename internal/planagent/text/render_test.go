@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const marker = "<!-- fullsend-plan-agent -->"
+const marker = ManagedCommentMarker
 
 func TestRenderIntro_markerAndBanners(t *testing.T) {
 	t.Parallel()

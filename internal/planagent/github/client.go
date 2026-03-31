@@ -81,6 +81,14 @@ func NewClient(ctx context.Context, owner, repo, token string) (*Client, error) 
 	return client, nil
 }
 
+// AuthLogin returns the login of the authenticated user (the bot account for PAT/GITHUB_TOKEN).
+func (c *Client) AuthLogin() string {
+	if c == nil {
+		return ""
+	}
+	return c.authLogin
+}
+
 func (c *Client) GetIssue(ctx context.Context, number int) (Issue, error) {
 	iss, _, err := c.gh.Issues.Get(ctx, c.owner, c.repo, number)
 	if err != nil {

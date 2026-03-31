@@ -9,6 +9,9 @@ import (
 	"text/template"
 )
 
+// ManagedCommentMarker is embedded in every managed comment for idempotent discovery.
+const ManagedCommentMarker = "<!-- fullsend-plan-agent -->"
+
 // Banner values match the design spec banner states.
 const (
 	BannerNoPlanYet       = "no_plan_yet"
