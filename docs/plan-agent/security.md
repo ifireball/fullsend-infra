@@ -4,7 +4,10 @@ This document describes the authorization model enforced by the [issue plan agen
 
 ## Maintainer allowlist
 
-**Maintainers** are defined **only** by the repository variable **`PLAN_AGENT_MAINTAINERS`**: a comma-separated list of GitHub **usernames** (logins), for example `alice,bob-carol`. GitHub org/repo roles are **not** consulted by the agent; if a user is not listed, they are treated as a non-maintainer for every policy check below.
+**Maintainers** are defined **only** by the repository variable **`PLAN_AGENT_MAINTAINERS`**: a comma-separated list of GitHub **usernames** (logins), for example `alice,bob-carol`.
+
+- The agent does **not** call GitHub’s permission APIs to discover write/admin; the allowlist is the enforcement mechanism.
+- Operationally, keep this allowlist aligned with your repo’s **write/admin** maintainers.
 
 ## Authorization time `T_auth`
 
@@ -34,6 +37,14 @@ The LLM runs **only** when **`plan`** is on the issue, the label was added legal
 
 If **any** check fails, the agent **must not** call the LLM and **removes** **`plan`** when it was present under an authorized scenario (see operational-error handling in code: transient GitHub/LLM failures do **not** imply untrusted content).
 
+## Managed comment lifecycle
+
+The agent maintains **exactly one** bot-managed comment on each issue, identified by an HTML marker (default `<!-- fullsend-plan-agent -->`):
+
+- **Intro phase:** before the first successful plan generation, the comment shows an intro banner (e.g. “No plan yet”).
+- **Plan phase:** after a successful generation, the **same comment** is updated in place to contain the plan banner/body.
+- **Duplicate marker safety:** the agent only treats comments **authored by the authenticated bot user** and containing the marker as managed. If multiple managed comments exist (misconfiguration), behavior is best-effort but may require manual cleanup.
+
 ## Secrets and least privilege (CI)
 
 - The workflow runs **`go run ./cmd/plan-agent --mode=classify`** **without** attaching LLM credentials. That step only decides whether a second step may run.
@@ -42,11 +53,11 @@ If **any** check fails, the agent **must not** call the LLM and **removes** **`p
 
 ## Reactions (trust indicators)
 
-The bot sets **reactions** on the issue and on comments (not arbitrary emoji in bodies) to reflect authorization: typically **`+1`** for authorized and **`confused`** when not authorized under current policy. See `internal/planagent/agent` and `internal/planagent/policy` for the exact mapping.
+The bot sets **reactions** on the issue and on comments (not arbitrary emoji in bodies) to reflect authorization: typically **`+1`** for authorized and **`confused`** when not authorized under current policy. See `internal/planagent/agent` for the exact mapping.
 
 ## Input handling
 
-Issue and comment text are sanitized (e.g. invisible Unicode) and may be flagged per `internal/planagent/policy/sanitize.go`. Flagged or oversized content can block a run; details are defined in code and tests.
+Issue and comment text are sanitized (e.g. invisible Unicode) and may be flagged per `internal/planagent/policy/sanitize.go`. **In v1, any sanitizer flag blocks authorization**, which stops planning and causes `plan` to be removed when it was present.
 
 ## Related documents
 

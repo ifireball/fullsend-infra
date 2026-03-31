@@ -67,8 +67,12 @@ You may use repository secrets or (with caution) organization secrets scoped to 
 
 ### 1.6 Workflow behavior summary
 
-1. **Classify** — `go run ./cmd/plan-agent --mode=classify` updates the managed comment and reactions and writes **`llm_allowed=true|false`** to **`GITHUB_OUTPUT`**.
-2. **Run** — runs only if **`llm_allowed`** is true; `go run ./cmd/plan-agent --mode=run` may call the configured LLM with secrets present.
+1. **Classify** — `go run ./cmd/plan-agent --mode=classify` decides whether an LLM call **would** be allowed for this event and writes **`llm_allowed=true|false`** to **`GITHUB_OUTPUT`**.
+   - If `llm_allowed=true`, classify exits early (no LLM, no secrets) and does **not** refresh the managed comment/reactions in that pass.
+   - If `llm_allowed=false`, classify may still update the managed comment and reactions (for example to show “No plan yet” or “Plan outdated — unauthorized content”).
+2. **Run** — the **Plan agent (run with LLM)** step runs only if **`llm_allowed`** is true; `go run ./cmd/plan-agent --mode=run` re-evaluates policy and may call the configured LLM with secrets present.
+
+**Security behavior:** If a **non-maintainer User** or any **Bot** adds `plan`, or if unauthorized content is detected while `plan` is present, the agent removes the `plan` label and updates the managed comment with a warning (see [security.md](security.md)).
 
 ---
 
