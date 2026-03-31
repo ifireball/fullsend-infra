@@ -18,6 +18,7 @@ Add a GitHub Actions workflow that uses the repository’s **`ubi-claude-dev`** 
 - Planning on **pull requests** or **fork workflows** unless explicitly added later.
 - Editing or rewriting **user** comments; trust indicators are **reactions** only.
 - Guaranteeing perfect detection of issue-body edits without using GitHub **timeline/events** (implementation must use appropriate APIs).
+- **`workflow_dispatch`** and other manual refresh triggers are **out of scope** for v1 unless added later (maintainers re-add **`plan`** or use **Re-run workflow** after fixing ops errors).
 
 ---
 
@@ -33,7 +34,10 @@ Add a GitHub Actions workflow that uses the repository’s **`ubi-claude-dev`** 
 Define **`T_auth`** as the `created_at` time of the **most recent** `issues.labeled` event where:
 
 - the label name is **`plan`**, and  
-- the **actor** has **write** or **admin**.
+- the **actor** has **write** or **admin** on the repository, and  
+- the **actor is a human user**, not a **bot** account: in the GitHub API, the actor’s **`type`** must be **`User`** (exclude **`Bot`**, e.g. `github-actions[bot]`, GitHub Apps, or other integrations).
+
+**Rationale:** Service accounts and the default `GITHUB_TOKEN` can hold `issues: write` without representing a **maintainer’s** review. Only a **User** with write/admin establishes **`T_auth`**. If a **Bot** adds **`plan`**, treat it like **non-maintainer** labeling: **remove `plan`** immediately and update the bot comment / reactions.
 
 This timestamp is the **trust boundary** for “what the maintainer last authorized.”
 
@@ -51,6 +55,7 @@ If **any** item fails these checks, or is **flagged** by sanity rules (implement
 ### `plan` label
 
 - If a **non-maintainer** adds **`plan`**, the workflow **removes** it immediately and updates the bot comment / reactions.
+- If a **Bot** adds **`plan`** (same as non-maintainer for authorization purposes), **remove** it immediately (see **`T_auth`** above).
 - If a **maintainer** adds **`plan`** but the thread is **not** fully authorized at evaluation time, **do not** run the LLM; **remove `plan`** and explain (maintainer can review and re-add `plan`).
 
 ### Maintainer re-adds `plan`
@@ -96,6 +101,20 @@ Optional third state: **`eyes`** on the issue only while waiting for a maintaine
 4. **Plan outdated — all trusted but no `plan`** — Thread is clean relative to policy but **`plan`** was removed (e.g. manually); re-add **`plan`** to refresh.
 
 States **3** and **4** imply **no LLM run** until a maintainer adds **`plan`** again and the thread passes checks.
+
+**Deriving banner 1 vs 4:** Use the **single** bot comment’s **phase** and **`plan`** presence. **Banner 1** applies when the comment body is still **intro** (plan phase never successfully completed). **Banner 4** applies when the comment body is already **plan** content (a successful run happened in the past) but **`plan`** is **absent** and the thread is **fully authorized** — i.e. no unauthorized items and no blocking flags.
+
+---
+
+## Errors, retries, and partial failure
+
+Applies after **pre-LLM checks pass** (`plan` present, thread fully authorized):
+
+- **GitHub API errors** (comments, reactions, labels): **do not** treat as untrusted content. **Do not** remove **`plan`** solely for transient API failure. **Retry** the failing step with bounded retries where appropriate; if still failing, set the bot comment to a clear **operational error** state (distinct from banner **3** / unauthorized) and **leave `plan`** so a maintainer can re-trigger (e.g. by re-running the workflow or toggling the label after the outage).
+- **LLM errors** (timeout, rate limit, non-200, empty or nonsensical output): same as above — **keep `plan`**, update the bot comment with **failure** text; optional **workflow retry** at the job level. **Do not** conflate model failure with **unauthorized** content.
+- **Invalid or empty model output:** treat as **LLM failure**, not success; do not PATCH the plan comment to bogus content; preserve intro vs plan phase rules (if first run fails, remain on **intro** with error text).
+
+Unauthorized content **still** removes **`plan`** per the security policy; operational failures **do not**.
 
 ---
 
