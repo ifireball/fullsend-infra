@@ -8,6 +8,7 @@ This document describes the authorization model enforced by the [issue plan agen
 
 - The agent does **not** call GitHub’s permission APIs to discover write/admin; the allowlist is the enforcement mechanism.
 - Operationally, keep this allowlist aligned with your repo’s **write/admin** maintainers.
+  - This intentionally replaces “GitHub permission model” checks with a deterministic configuration knob in CI.
 
 ## Authorization time `T_auth`
 
@@ -44,6 +45,7 @@ The agent maintains **exactly one** bot-managed comment on each issue, identifie
 - **Intro phase:** before the first successful plan generation, the comment shows an intro banner (e.g. “No plan yet”).
 - **Plan phase:** after a successful generation, the **same comment** is updated in place to contain the plan banner/body.
 - **Duplicate marker safety:** the agent only treats comments **authored by the authenticated bot user** and containing the marker as managed. If multiple managed comments exist (misconfiguration), behavior is best-effort but may require manual cleanup.
+  - If multiple bot-authored comments contain the marker, the agent deterministically selects the **oldest** one (lowest comment ID) as canonical for updates; manual cleanup may still be desirable.
 
 ## Secrets and least privilege (CI)
 
