@@ -41,14 +41,18 @@ Define **`T_auth`** as the `created_at` time of the **most recent** `issues.labe
 
 This timestamp is the **trust boundary** for “what the maintainer last authorized.”
 
+When loading label/timeline history, **paginate to completion** (or use an API that returns the authoritative latest event) so the **most recent** qualifying `plan` label by a **User** maintainer is not missed on high-traffic issues.
+
 ### What may be fed to the LLM
 
 The LLM runs **only** when **every** in-scope part of the thread is **authorized** under **`T_auth`**:
 
 - **Issue (title + body):** Authorized only if **no non-maintainer** has **edited title or body after `T_auth`**, as determined from **issue timeline / events** (not `issue.updated_at` alone, which changes on any activity).
-- **Comments:**  
-  - **Maintainer-authored:** treated as authorized for processing while policy allows a run (subject to sanitization).  
-  - **Non-maintainer:** authorized **only if** the comment’s **last update time** is **≤ `T_auth`** (not created or edited after the maintainer’s last `plan` add).
+- **Comments (evaluation set):** Consider **every** issue comment **except** the **plan-agent-managed** comment (identified by the hidden marker). That managed comment is **excluded** from authorization checks: it is **our** output and is **PATCHed** after every run, so it would **always** appear “updated after `T_auth`” under naive rules. It **must not** be treated as untrusted third-party content. When **building the LLM prompt**, either **omit** this comment or include only a **sanitized prior plan body** as optional context (implementation choice); do not treat it as user-supplied thread input.
+- **Comments (rules):**  
+  - **Maintainer-authored** (`User` with write/admin): treated as authorized for processing while policy allows a run (subject to sanitization).  
+  - **Non-maintainer `User`:** authorized **only if** the comment’s **last update time** is **≤ `T_auth`**.  
+  - **Other `Bot` accounts** (stale bots, release bots, etc., **not** the plan agent): apply the **same rule as non-maintainer users** — if **created or edited after `T_auth`**, the thread is **unauthorized** until a maintainer re-adds **`plan`** after review. **No allowlist in v1**; a future allowlist of bot logins may be added if operational pain warrants it.
 
 If **any** item fails these checks, or is **flagged** by sanity rules (implementation defines “exclude from run” vs “block run”), the agent **must not** call the LLM, **must remove** the **`plan`** label, and **must** update the single bot comment and reactions accordingly.
 
@@ -86,7 +90,7 @@ Optional third state: **`eyes`** on the issue only while waiting for a maintaine
 
 ## Single bot comment lifecycle
 
-- **Marker:** hidden HTML comment in the body (e.g. `<!-- fullsend-plan-agent -->`) for idempotent discovery.
+- **Marker:** hidden HTML comment in the body (e.g. `<!-- fullsend-plan-agent -->`) for idempotent discovery. If **multiple** comments contain the marker (misconfiguration or race), **fail closed**: pick the **oldest** as canonical **or** report error and skip LLM until resolved (implementation must document the choice; **recommend oldest canonical** and remove duplicate markers in a follow-up maintainer action).
 - **Phase 1 — intro:** Before the first successful plan generation after a maintainer **`plan`** add, the body is **intro** text: how a maintainer adds **`plan`**, and if unauthorized content already exists, say so clearly.
 - **Phase 2 — plan:** After the **first** successful run (full thread authorized, LLM invoked), **PATCH the same comment** to hold the **plan** markdown. Subsequent plan updates **PATCH** this comment only.
 - If the LLM **must not** run, **do not** replace intro with a fabricated “plan”; keep or update the **one** comment to the appropriate **banner** (see below).
@@ -124,7 +128,7 @@ Subscribe at least to:
 
 - **`issues`:** `opened`, `edited`, `labeled`, `unlabeled`
 - **`issue_comment`:** `created`, `edited`  
-  (`deleted` may be phase 2.)
+  **`deleted`:** v1 may omit; if a deleted comment leaves **stale bot reactions**, document cleanup in a later phase. If v1 handles delete, recompute trust and reactions from remaining comments.
 
 **Per delivery:**
 
