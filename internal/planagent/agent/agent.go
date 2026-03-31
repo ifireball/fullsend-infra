@@ -284,6 +284,33 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 		return nil
 	}
 
+	finalizeOperational := func(opErr error) error {
+		if opErr == nil {
+			return OperationalError{Err: errors.New("operational error: nil")}
+		}
+		prevPlan := extractPlanBodyForErrorBanner(managedBody)
+		var body string
+		var rerr error
+		if isPlanPhaseManagedBody(managedBody) {
+			body, rerr = text.RenderPlan(text.RenderContext{
+				Banner:           text.BannerPlanUpToDate,
+				PlanBody:         prevPlan,
+				OperationalError: opErr.Error(),
+			})
+		} else {
+			body, rerr = text.RenderIntro(text.RenderContext{
+				Banner:           text.BannerNoPlanYet,
+				OperationalError: opErr.Error(),
+			})
+		}
+		if rerr != nil {
+			return OperationalError{Err: rerr}
+		}
+		// Best-effort: try to update the managed comment, but do not loop on failures.
+		_, _, _ = a.GH.EnsureManagedComment(ctx, issueNumber, marker, body)
+		return OperationalError{Err: opErr}
+	}
+
 	// --- Plan label present: unauthorized content => strip label, no LLM
 	if planOn && contentUnauthorized {
 		body, rerr := renderUnauthorized()
@@ -291,10 +318,10 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 			return OperationalError{Err: rerr}
 		}
 		if err := a.GH.RemovePlanLabel(ctx, issueNumber); err != nil {
-			return OperationalError{Err: fmt.Errorf("remove plan label: %w", err)}
+			return finalizeOperational(fmt.Errorf("remove plan label: %w", err))
 		}
 		if err := finalize(body, illegalPlan); err != nil {
-			return err
+			return finalizeOperational(err)
 		}
 		return nil
 	}
@@ -346,7 +373,7 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 				return OperationalError{Err: rerr}
 			}
 			if ferr := finalize(body, false); ferr != nil {
-				return ferr
+				return finalizeOperational(ferr)
 			}
 			return OperationalError{Err: err}
 		}
@@ -358,7 +385,7 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 			return OperationalError{Err: rerr}
 		}
 		if err := finalize(body, false); err != nil {
-			return err
+			return finalizeOperational(err)
 		}
 		return nil
 	}
@@ -369,7 +396,7 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 		return OperationalError{Err: err}
 	}
 	if err := finalize(body, false); err != nil {
-		return err
+		return finalizeOperational(err)
 	}
 	return nil
 }

@@ -53,6 +53,8 @@ type fakeGH struct {
 
 	issueReactionAdds   []string
 	commentReactionAdds map[int64][]string
+
+	failAddIssueReactionOnce error
 }
 
 func newFakeGH() *fakeGH {
@@ -115,6 +117,11 @@ func (f *fakeGH) RemovePlanLabel(ctx context.Context, issueNumber int) error {
 }
 
 func (f *fakeGH) AddIssueReaction(ctx context.Context, issueNumber int, content string) error {
+	if f.failAddIssueReactionOnce != nil {
+		err := f.failAddIssueReactionOnce
+		f.failAddIssueReactionOnce = nil
+		return err
+	}
 	f.issueReactionAdds = append(f.issueReactionAdds, content)
 	return nil
 }
@@ -196,6 +203,9 @@ func TestRun_PlanPresent_UnauthorizedComment_RemovesLabelNoLLM(t *testing.T) {
 	if got := fh.commentReactionAdds[2]; len(got) == 0 || got[len(got)-1] != "confused" {
 		t.Fatalf("comment 2 reactions: %+v", fh.commentReactionAdds[2])
 	}
+	if got := fh.issueReactionAdds; len(got) == 0 || got[len(got)-1] != "confused" {
+		t.Fatalf("issue reactions: %+v", fh.issueReactionAdds)
+	}
 }
 
 func TestRun_PlanPresent_Clean_CallsLLMUpdatesPlan(t *testing.T) {
@@ -251,6 +261,12 @@ func TestRun_PlanPresent_Clean_CallsLLMUpdatesPlan(t *testing.T) {
 	if !strings.Contains(last, "## Plan up to date") || !strings.Contains(last, "step one") {
 		t.Fatalf("expected plan banner and body, got:\n%s", last)
 	}
+	if got := fh.issueReactionAdds; len(got) == 0 || got[len(got)-1] != "+1" {
+		t.Fatalf("issue reactions: %+v", fh.issueReactionAdds)
+	}
+	if got := fh.commentReactionAdds[3]; len(got) == 0 || got[len(got)-1] != "+1" {
+		t.Fatalf("comment 3 reactions: %+v", got)
+	}
 }
 
 func TestRun_PlanAddedByBot_RemovesLabel(t *testing.T) {
@@ -298,6 +314,153 @@ func TestRun_PlanAddedByBot_RemovesLabel(t *testing.T) {
 	last := fh.ensuredBodies[len(fh.ensuredBodies)-1]
 	if !strings.Contains(last, "unauthorized") {
 		t.Fatalf("expected unauthorized banner: %s", last)
+	}
+}
+
+func TestRun_PlanAddedByNonMaintainerUser_RemovesLabel(t *testing.T) {
+	t.Parallel()
+	ts := time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.issue = github.Issue{
+		Number: 8,
+		Title:  "x",
+		Body:   "y",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(ts),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "eve", "type": "User"},
+		}),
+	}
+	fh.comments = []github.IssueComment{
+		{
+			ID:          310,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   ts,
+			Body:        text.ManagedCommentMarker + "\n",
+		},
+	}
+
+	fr := &fakeRunner{}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	if err := ag.Run(context.Background(), 8); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if fr.calls != 0 {
+		t.Fatalf("LLM should not run, calls=%d", fr.calls)
+	}
+	if fh.removePlanCalls != 1 {
+		t.Fatalf("RemovePlanLabel = %d, want 1", fh.removePlanCalls)
+	}
+	last := fh.ensuredBodies[len(fh.ensuredBodies)-1]
+	if !strings.Contains(last, "unauthorized") {
+		t.Fatalf("expected unauthorized banner: %s", last)
+	}
+}
+
+func TestRun_IssueEditedAfterTAuthByNonMaintainer_RemovesLabelNoLLM(t *testing.T) {
+	t.Parallel()
+	tauth := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.issue = github.Issue{
+		Number: 10,
+		Title:  "ok",
+		Body:   "ok",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(tauth),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "alice", "type": "User"},
+		}),
+		mustJSON(t, map[string]any{
+			"event":      "edited",
+			"created_at": tRFC3339(tauth.Add(time.Hour)),
+			"actor":      map[string]any{"login": "eve", "type": "User"},
+		}),
+	}
+	fh.comments = []github.IssueComment{
+		{
+			ID:          320,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   tauth,
+			Body:        text.ManagedCommentMarker + "\n",
+		},
+	}
+
+	fr := &fakeRunner{}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	if err := ag.Run(context.Background(), 10); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if fr.calls != 0 {
+		t.Fatalf("LLM should not run, calls=%d", fr.calls)
+	}
+	if fh.removePlanCalls != 1 {
+		t.Fatalf("RemovePlanLabel = %d, want 1", fh.removePlanCalls)
+	}
+	if got := fh.issueReactionAdds; len(got) == 0 || got[len(got)-1] != "confused" {
+		t.Fatalf("issue reactions: %+v", fh.issueReactionAdds)
+	}
+}
+
+func TestRun_GitHubOpsError_KeepsLabelAndRendersOperational(t *testing.T) {
+	t.Parallel()
+	tauth := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.failAddIssueReactionOnce = errors.New("rate limited")
+	fh.issue = github.Issue{
+		Number: 11,
+		Title:  "ok",
+		Body:   "ok",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(tauth),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "alice", "type": "User"},
+		}),
+	}
+	fh.comments = []github.IssueComment{
+		{
+			ID:          330,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   tauth,
+			Body:        text.ManagedCommentMarker + "\n",
+		},
+	}
+
+	fr := &fakeRunner{}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	err := ag.Run(context.Background(), 11)
+	if err == nil || !IsOperationalError(err) {
+		t.Fatalf("expected OperationalError, got %v", err)
+	}
+	if fh.removePlanCalls != 0 {
+		t.Fatalf("plan label must remain: RemovePlanLabel calls = %d", fh.removePlanCalls)
+	}
+	last := fh.ensuredBodies[len(fh.ensuredBodies)-1]
+	if !strings.Contains(last, "## Operational error") || !strings.Contains(last, "rate limited") {
+		t.Fatalf("expected operational section in comment:\n%s", last)
 	}
 }
 
