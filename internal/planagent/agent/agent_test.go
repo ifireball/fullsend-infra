@@ -520,3 +520,53 @@ func TestRun_LLMOpsError_KeepsLabelAndRendersOperational(t *testing.T) {
 		t.Fatal("plan label should remain after LLM operational failure")
 	}
 }
+
+func TestRun_LLMEmptyOutput_TreatedAsOperational(t *testing.T) {
+	t.Parallel()
+	tauth := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.issue = github.Issue{
+		Number: 13,
+		Title:  "ok",
+		Body:   "ok",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(tauth),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "alice", "type": "User"},
+		}),
+	}
+	// Managed comment is still intro-shaped (no '## Plan up to date' marker).
+	fh.comments = []github.IssueComment{
+		{
+			ID:          500,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   tauth,
+			Body:        "intro\n\n" + text.ManagedCommentMarker + "\n",
+		},
+	}
+
+	fr := &fakeRunner{out: ""}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	err := ag.Run(context.Background(), 13)
+	if err == nil || !IsOperationalError(err) {
+		t.Fatalf("expected OperationalError, got %v", err)
+	}
+	if fh.removePlanCalls != 0 {
+		t.Fatalf("plan label must remain: RemovePlanLabel calls = %d", fh.removePlanCalls)
+	}
+	last := fh.ensuredBodies[len(fh.ensuredBodies)-1]
+	if !strings.Contains(last, "## Operational error") || !strings.Contains(last, "empty output") {
+		t.Fatalf("expected operational section in comment:\n%s", last)
+	}
+	if !strings.Contains(last, "## No plan yet") {
+		t.Fatalf("expected intro template to remain, got:\n%s", last)
+	}
+}

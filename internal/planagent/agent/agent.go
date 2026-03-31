@@ -304,9 +304,10 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 				OperationalError: opErr.Error(),
 			})
 		}
-		if rerr == nil {
-			_, _, _ = a.GH.EnsureManagedComment(ctx, issueNumber, marker, body) // best-effort
+		if rerr != nil {
+			return OperationalError{Err: rerr}
 		}
+		_, _, _ = a.GH.EnsureManagedComment(ctx, issueNumber, marker, body) // best-effort
 		return OperationalError{Err: opErr}
 	}
 
@@ -381,7 +382,10 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 			return OperationalError{Err: err}
 		}
 		if strings.TrimSpace(planOut) == "" {
-			return ensureOperational(true, text.BannerPlanUpToDate, extractPlanBodyForErrorBanner(managedBody), errors.New("LLM returned empty output"))
+			if isPlanPhaseManagedBody(managedBody) {
+				return ensureOperational(true, text.BannerPlanUpToDate, extractPlanBodyForErrorBanner(managedBody), errors.New("LLM returned empty output"))
+			}
+			return ensureOperational(false, text.BannerNoPlanYet, "", errors.New("LLM returned empty output"))
 		}
 		body, rerr := text.RenderPlan(text.RenderContext{
 			Banner:   text.BannerPlanUpToDate,
