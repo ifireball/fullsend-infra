@@ -73,6 +73,9 @@ func NewClient(ctx context.Context, owner, repo, token string) (*Client, error) 
 	if err != nil {
 		return nil, fmt.Errorf("get authenticated user: %w", err)
 	}
+	if u == nil {
+		return nil, errors.New("get authenticated user: empty user response")
+	}
 	client.authLogin = u.GetLogin()
 
 	return client, nil
@@ -153,7 +156,8 @@ func (c *Client) RemovePlanLabel(ctx context.Context, issueNumber int) error {
 	return nil
 }
 
-// FindManagedCommentByMarker finds the first issue comment containing marker.
+// FindManagedCommentByMarker finds the first issue comment containing marker that
+// was authored by the authenticated user.
 func (c *Client) FindManagedCommentByMarker(ctx context.Context, issueNumber int, marker string) (*IssueComment, error) {
 	marker = strings.TrimSpace(marker)
 	if marker == "" {
