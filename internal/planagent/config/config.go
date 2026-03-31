@@ -57,6 +57,9 @@ func Load() (Config, error) {
 		ManagedCommentMarker: marker,
 		MaintainerLogins:     parseMaintainers(os.Getenv("PLAN_AGENT_MAINTAINERS")),
 	}
+	if len(cfg.MaintainerLogins) == 0 {
+		return Config{}, errors.New("PLAN_AGENT_MAINTAINERS must be set (comma-separated GitHub logins)")
+	}
 	return cfg, nil
 }
 

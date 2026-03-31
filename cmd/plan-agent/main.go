@@ -44,12 +44,6 @@ func run() error {
 		LLM:    runner,
 	}
 	err = ag.Run(ctx, cfg.IssueNumber)
-	if err == nil {
-		return nil
-	}
-	if agent.IsOperationalError(err) {
-		return err
-	}
 	return err
 }
 
