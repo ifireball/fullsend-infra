@@ -570,3 +570,53 @@ func TestRun_LLMEmptyOutput_TreatedAsOperational(t *testing.T) {
 		t.Fatalf("expected intro template to remain, got:\n%s", last)
 	}
 }
+
+func TestRun_LLMEmptyOutput_PlanPhase_PreservesPriorPlan(t *testing.T) {
+	t.Parallel()
+	tauth := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.issue = github.Issue{
+		Number: 14,
+		Title:  "ok",
+		Body:   "ok",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(tauth),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "alice", "type": "User"},
+		}),
+	}
+	prevPlan := "## Plan up to date\n\nold plan body\n\n" + text.ManagedCommentMarker
+	fh.comments = []github.IssueComment{
+		{
+			ID:          600,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   tauth,
+			Body:        prevPlan,
+		},
+	}
+
+	fr := &fakeRunner{out: ""}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	err := ag.Run(context.Background(), 14)
+	if err == nil || !IsOperationalError(err) {
+		t.Fatalf("expected OperationalError, got %v", err)
+	}
+	if fh.removePlanCalls != 0 {
+		t.Fatalf("plan label must remain: RemovePlanLabel calls = %d", fh.removePlanCalls)
+	}
+	last := fh.ensuredBodies[len(fh.ensuredBodies)-1]
+	if !strings.Contains(last, "## Operational error") || !strings.Contains(last, "empty output") {
+		t.Fatalf("expected operational section in comment:\n%s", last)
+	}
+	if !strings.Contains(last, "old plan body") {
+		t.Fatalf("expected prior plan preserved, got:\n%s", last)
+	}
+}

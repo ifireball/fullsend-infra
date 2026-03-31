@@ -382,10 +382,29 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 			return OperationalError{Err: err}
 		}
 		if strings.TrimSpace(planOut) == "" {
+			emptyErr := errors.New("LLM returned empty output")
+			prevPlan := extractPlanBodyForErrorBanner(managedBody)
+			var body string
+			var rerr error
 			if isPlanPhaseManagedBody(managedBody) {
-				return ensureOperational(true, text.BannerPlanUpToDate, extractPlanBodyForErrorBanner(managedBody), errors.New("LLM returned empty output"))
+				body, rerr = text.RenderPlan(text.RenderContext{
+					Banner:           text.BannerPlanUpToDate,
+					PlanBody:         prevPlan,
+					OperationalError: emptyErr.Error(),
+				})
+			} else {
+				body, rerr = text.RenderIntro(text.RenderContext{
+					Banner:           text.BannerNoPlanYet,
+					OperationalError: emptyErr.Error(),
+				})
 			}
-			return ensureOperational(false, text.BannerNoPlanYet, "", errors.New("LLM returned empty output"))
+			if rerr != nil {
+				return OperationalError{Err: rerr}
+			}
+			if ferr := finalize(body, false); ferr != nil {
+				return ensureOperational(isPlanPhaseManagedBody(managedBody), text.BannerOperationalOnly, prevPlan, ferr)
+			}
+			return OperationalError{Err: emptyErr}
 		}
 		body, rerr := text.RenderPlan(text.RenderContext{
 			Banner:   text.BannerPlanUpToDate,
