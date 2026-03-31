@@ -49,7 +49,7 @@ permissions:
 
 ### 1.5 Secrets (model access)
 
-Attach secrets only to the **second** job step (**Plan agent (run with LLM)**), matching the workflow pattern: the **classify** step must **not** receive LLM credentials.
+Attach secrets only to the **Plan agent (run with LLM)** step, matching the workflow pattern: the **classify** step must **not** receive LLM credentials.
 
 **Anthropic path**
 
@@ -61,7 +61,7 @@ Attach secrets only to the **second** job step (**Plan agent (run with LLM)**), 
 
 | Secret | Required when |
 |--------|----------------|
-| **`GOOGLE_APPLICATION_CREDENTIALS`** | Not a secret name in GitHub — see §2.4: store **service account JSON** in a secret (e.g. `VERTEX_SA_JSON`) and write it to a file in the step, then set `GOOGLE_APPLICATION_CREDENTIALS` to that path. |
+| **`GOOGLE_APPLICATION_CREDENTIALS`** | Not a secret name in GitHub — see §2.3: store **service account JSON** in a secret (e.g. `VERTEX_SA_JSON`) and write it to a file in the step, then set `GOOGLE_APPLICATION_CREDENTIALS` to that path. |
 
 You may use repository secrets or (with caution) organization secrets scoped to this repo.
 

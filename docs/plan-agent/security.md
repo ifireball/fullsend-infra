@@ -57,7 +57,10 @@ The bot sets **reactions** on the issue and on comments (not arbitrary emoji in 
 
 ## Input handling
 
-Issue and comment text are sanitized (e.g. invisible Unicode) and may be flagged per `internal/planagent/policy/sanitize.go`. **In v1, any sanitizer flag blocks authorization**, which stops planning and causes `plan` to be removed when it was present.
+Issue and comment text are sanitized (e.g. invisible Unicode) per `internal/planagent/policy/sanitize.go`.
+
+- **Comments (authorization gate):** In v1, **any sanitizer flag on an evaluated comment** blocks authorization for that comment. If any evaluated comment is blocked/unauthorized while `plan` is present, planning stops and `plan` is removed.
+- **Issue title/body:** v1 authorizes issue title/body based on **who edited them after `T_auth`** (timeline `edited` / `renamed`), not on sanitizer flags. Title/body are still sanitized when building the LLM prompt.
 
 ## Related documents
 
