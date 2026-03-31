@@ -117,6 +117,9 @@ func (c *Client) ListIssueComments(ctx context.Context, issueNumber int) ([]Issu
 				continue
 			}
 			u := cm.GetUser()
+			if u == nil {
+				continue
+			}
 			out = append(out, IssueComment{
 				ID:          cm.GetID(),
 				AuthorLogin: u.GetLogin(),
@@ -163,13 +166,16 @@ func (c *Client) FindManagedCommentByMarker(ctx context.Context, issueNumber int
 	for {
 		comments, resp, err := c.gh.Issues.ListComments(ctx, c.owner, c.repo, issueNumber, opt)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("find managed comment: list issue comments: %w", err)
 		}
 		for _, cm := range comments {
 			if cm == nil {
 				continue
 			}
 			u := cm.GetUser()
+			if u == nil {
+				continue
+			}
 			if u.GetLogin() != c.authLogin {
 				continue
 			}
@@ -304,6 +310,9 @@ func (c *Client) removeReaction(
 				continue
 			}
 			u := r.GetUser()
+			if u == nil {
+				continue
+			}
 			if u.GetLogin() != c.authLogin {
 				continue
 			}
