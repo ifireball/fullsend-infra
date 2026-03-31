@@ -284,30 +284,29 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 		return nil
 	}
 
-	finalizeOperational := func(opErr error) error {
+	ensureOperational := func(planPhase bool, banner string, planBody string, opErr error) error {
 		if opErr == nil {
 			return OperationalError{Err: errors.New("operational error: nil")}
 		}
-		prevPlan := extractPlanBodyForErrorBanner(managedBody)
-		var body string
-		var rerr error
-		if isPlanPhaseManagedBody(managedBody) {
+		var (
+			body string
+			rerr error
+		)
+		if planPhase {
 			body, rerr = text.RenderPlan(text.RenderContext{
-				Banner:           text.BannerPlanUpToDate,
-				PlanBody:         prevPlan,
+				Banner:           banner,
+				PlanBody:         planBody,
 				OperationalError: opErr.Error(),
 			})
 		} else {
 			body, rerr = text.RenderIntro(text.RenderContext{
-				Banner:           text.BannerNoPlanYet,
+				Banner:           banner,
 				OperationalError: opErr.Error(),
 			})
 		}
-		if rerr != nil {
-			return OperationalError{Err: rerr}
+		if rerr == nil {
+			_, _, _ = a.GH.EnsureManagedComment(ctx, issueNumber, marker, body) // best-effort
 		}
-		// Best-effort: try to update the managed comment, but do not loop on failures.
-		_, _, _ = a.GH.EnsureManagedComment(ctx, issueNumber, marker, body)
 		return OperationalError{Err: opErr}
 	}
 
@@ -317,11 +316,14 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 		if rerr != nil {
 			return OperationalError{Err: rerr}
 		}
-		if err := a.GH.RemovePlanLabel(ctx, issueNumber); err != nil {
-			return finalizeOperational(fmt.Errorf("remove plan label: %w", err))
-		}
+		planPhase := isPlanPhaseManagedBody(managedBody)
 		if err := finalize(body, illegalPlan); err != nil {
-			return finalizeOperational(err)
+			// Operational failure: do not remove plan label; show operational error while keeping unauthorized banner semantics.
+			return ensureOperational(planPhase, text.BannerUnauthorized, "", err)
+		}
+		if err := a.GH.RemovePlanLabel(ctx, issueNumber); err != nil {
+			// Label removal failed; surface as operational and keep label as-is.
+			return ensureOperational(planPhase, text.BannerUnauthorized, "", fmt.Errorf("remove plan label: %w", err))
 		}
 		return nil
 	}
@@ -373,9 +375,13 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 				return OperationalError{Err: rerr}
 			}
 			if ferr := finalize(body, false); ferr != nil {
-				return finalizeOperational(ferr)
+				// Prefer the original LLM error as the operational message; do not overwrite it with the finalize error.
+				return ensureOperational(isPlanPhaseManagedBody(managedBody), text.BannerOperationalOnly, "", err)
 			}
 			return OperationalError{Err: err}
+		}
+		if strings.TrimSpace(planOut) == "" {
+			return ensureOperational(true, text.BannerPlanUpToDate, extractPlanBodyForErrorBanner(managedBody), errors.New("LLM returned empty output"))
 		}
 		body, rerr := text.RenderPlan(text.RenderContext{
 			Banner:   text.BannerPlanUpToDate,
@@ -385,7 +391,7 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 			return OperationalError{Err: rerr}
 		}
 		if err := finalize(body, false); err != nil {
-			return finalizeOperational(err)
+			return ensureOperational(true, text.BannerPlanUpToDate, planOut, err)
 		}
 		return nil
 	}
@@ -396,7 +402,7 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 		return OperationalError{Err: err}
 	}
 	if err := finalize(body, false); err != nil {
-		return finalizeOperational(err)
+		return ensureOperational(isPlanPhaseManagedBody(managedBody), text.BannerOperationalOnly, extractPlanBodyForErrorBanner(managedBody), err)
 	}
 	return nil
 }

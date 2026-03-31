@@ -299,7 +299,7 @@ func TestRun_PlanAddedByBot_RemovesLabel(t *testing.T) {
 		},
 	}
 
-	fr := &fakeRunner{}
+	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
 	if err := ag.Run(context.Background(), 7); err != nil {
@@ -347,7 +347,7 @@ func TestRun_PlanAddedByNonMaintainerUser_RemovesLabel(t *testing.T) {
 		},
 	}
 
-	fr := &fakeRunner{}
+	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
 	if err := ag.Run(context.Background(), 8); err != nil {
@@ -400,7 +400,7 @@ func TestRun_IssueEditedAfterTAuthByNonMaintainer_RemovesLabelNoLLM(t *testing.T
 		},
 	}
 
-	fr := &fakeRunner{}
+	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
 	if err := ag.Run(context.Background(), 10); err != nil {
@@ -448,7 +448,7 @@ func TestRun_GitHubOpsError_KeepsLabelAndRendersOperational(t *testing.T) {
 		},
 	}
 
-	fr := &fakeRunner{}
+	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
 	err := ag.Run(context.Background(), 11)
