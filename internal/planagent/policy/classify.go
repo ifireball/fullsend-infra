@@ -25,7 +25,7 @@ type CommentClassification struct {
 //   - If c.ID equals managedCommentID, Excluded is true (managed bot comment).
 //   - Non-maintainer User: unauthorized when UpdatedAt is after tauth.
 //   - Bot not matching managedCommentID: same as non-maintainer (unauthorized if UpdatedAt after tauth).
-//   - Maintainer User: authorized when UpdatedAt would otherwise allow it (maintainers are not gated by tauth).
+//   - Maintainer User: base-authorized regardless of UpdatedAt vs tauth (maintainers are not gated by tauth).
 //   - v1: SanitizeText is applied to every non-excluded comment; ANY sanitizer flag sets Flagged and forces Authorized false (including for maintainers and comments before tauth).
 func ClassifyComment(tauth time.Time, managedCommentID int64, c Comment) CommentClassification {
 	if c.ID == managedCommentID {
