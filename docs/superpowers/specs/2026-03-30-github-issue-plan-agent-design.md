@@ -1,8 +1,8 @@
 # GitHub issue plan agent — design
 
 ## Purpose
-
 Add a GitHub Actions workflow that uses the repository’s **`ubi-claude-dev`** container (from `Containerfile`) to generate and maintain an **implementation plan** for issues labeled `plan`, with a strict **security and authorization model**. Planning logic lives primarily in **Go** (`cmd/plan-agent` or equivalent). The workflow supports **Anthropic (Claude)** and **Gemini via Google Vertex AI**, with separate secret/setup documentation.
+
 
 ## Goals
 
@@ -162,7 +162,10 @@ Subscribe at least to:
 - **Anthropic / Claude Code:** use existing container entrypoint patterns; secrets such as **`ANTHROPIC_API_KEY`**.
 - **Vertex / Gemini:** project, region, model id, auth via **service account** (e.g. JSON in a GitHub secret and **`GOOGLE_APPLICATION_CREDENTIALS`**) or documented future **OIDC/WIF** path.
 
-A **separate setup document** (repository doc, not necessarily this file) must list **required secrets**, **IAM** for Vertex, rotation notes, and **backend selection**.
+A **separate setup document** (repository doc, not necessarily this file) must include end-to-end “how to configure” steps on both sides:
+
+- **Cloud/model-provider side:** required project/account setup, APIs to enable, IAM/service account creation, minimal permissions, model/region configuration, and how to obtain/rotate credentials.
+- **GitHub side:** required repository secrets/variables, required `GITHUB_TOKEN` permissions for issues/comments/reactions, workflow configuration knobs (e.g. backend selection), and safe operational guidance (including that `plan` added by non-maintainers/bots is removed).
 
 ---
 
