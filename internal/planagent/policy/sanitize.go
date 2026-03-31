@@ -4,7 +4,8 @@ import "unicode"
 
 // SanitizeOptions configures SanitizeText.
 type SanitizeOptions struct {
-	// MaxRunes is the maximum number of runes in the output. Zero means no limit.
+	// MaxRunes is the maximum number of runes in the output. Zero or negative means no limit.
+	// For untrusted input, callers should set a positive MaxRunes to bound output size.
 	MaxRunes int
 }
 
@@ -20,12 +21,16 @@ type SanitizeResult struct {
 // zero-width (e.g. U+200B) and bidi override/control codepoints (e.g. U+202E, U+202C).
 //
 // Invalid UTF-8 is replaced with U+FFFD per range over string in Go.
+// For untrusted input, use a positive opts.MaxRunes to cap output length.
 func SanitizeText(s string, opts SanitizeOptions) (string, SanitizeResult) {
 	var flags []string
 	var out []rune
 	stripped := false
 	truncated := false
 	max := opts.MaxRunes
+	if max < 0 {
+		max = 0
+	}
 
 	for _, r := range s {
 		if shouldStripRune(r) {

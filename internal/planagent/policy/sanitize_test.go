@@ -51,6 +51,17 @@ func TestSanitize_CleanTextUnchanged(t *testing.T) {
 	}
 }
 
+func TestSanitize_MaxRunesNegative_NoLimit(t *testing.T) {
+	in := strings.Repeat("x", 50)
+	out, res := SanitizeText(in, SanitizeOptions{MaxRunes: -1})
+	if out != in {
+		t.Fatalf("got len %d want len %d", len(out), len(in))
+	}
+	if res.Modified || res.Truncated || len(res.Flags) != 0 {
+		t.Fatalf("expected no changes, got %+v", res)
+	}
+}
+
 func TestSanitize_MaxRunesEqualsKeptCount_NotTruncated(t *testing.T) {
 	in := "abc"
 	out, res := SanitizeText(in, SanitizeOptions{MaxRunes: 3})
