@@ -4,10 +4,10 @@ import "time"
 
 // LabeledEvent is a label timeline entry with actor metadata for authorization policy.
 type LabeledEvent struct {
-	Label             string
-	CreatedAt         time.Time
-	ActorType         string
-	ActorPermission   string
+	Label           string
+	CreatedAt       time.Time
+	ActorType       string
+	ActorPermission string
 }
 
 // ComputeTAuth returns the latest CreatedAt among events that add the "plan" label
