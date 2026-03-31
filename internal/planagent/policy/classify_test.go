@@ -36,6 +36,9 @@ func TestClassifyComment_ManagedComment_IsExcluded(t *testing.T) {
 	if res.Authorized {
 		t.Fatalf("excluded comment should not be authorized")
 	}
+	if res.Flagged {
+		t.Fatalf("excluded managed comment should not be flagged")
+	}
 }
 
 func TestClassifyComment_Maintainer_IsAuthorized(t *testing.T) {
@@ -85,6 +88,27 @@ func TestClassifyComment_SanitizerFlags_BlocksAuthorization(t *testing.T) {
 	}
 	if !res.Flagged {
 		t.Fatalf("expected Flagged when sanitizer reports flags")
+	}
+}
+
+func TestClassifyComment_NonMaintainerBeforeTAuth_SanitizerFlags_FlaggedUnauthorized(t *testing.T) {
+	tauth := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	c := Comment{
+		ID:           4,
+		AuthorType:   "User",
+		IsMaintainer: false,
+		UpdatedAt:    time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC),
+		Body:         "x\u200by",
+	}
+	res := ClassifyComment(tauth, 999, c)
+	if res.Authorized {
+		t.Fatalf("expected unauthorized when sanitizer reports flags even before tauth")
+	}
+	if !res.Flagged {
+		t.Fatalf("expected Flagged when sanitizer reports flags")
+	}
+	if res.Excluded {
+		t.Fatalf("expected not excluded")
 	}
 }
 

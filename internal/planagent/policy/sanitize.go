@@ -2,6 +2,9 @@ package policy
 
 import "unicode"
 
+// DefaultMaxRunesForUntrustedInput is the recommended MaxRunes for SanitizeText on untrusted strings.
+const DefaultMaxRunesForUntrustedInput = 10_000
+
 // SanitizeOptions configures SanitizeText.
 type SanitizeOptions struct {
 	// MaxRunes is the maximum number of runes in the output. Zero or negative means no limit.
