@@ -55,6 +55,7 @@ type fakeGH struct {
 	commentReactionAdds map[int64][]string
 
 	failAddIssueReactionOnce error
+	failEnsureManagedOnce    error
 }
 
 func newFakeGH() *fakeGH {
@@ -84,6 +85,11 @@ func (f *fakeGH) ListIssueTimelinePage(ctx context.Context, issueNumber int, pag
 }
 
 func (f *fakeGH) EnsureManagedComment(ctx context.Context, issueNumber int, marker, body string) (int64, bool, error) {
+	if f.failEnsureManagedOnce != nil {
+		err := f.failEnsureManagedOnce
+		f.failEnsureManagedOnce = nil
+		return 0, false, err
+	}
 	f.ensuredBodies = append(f.ensuredBodies, body)
 	for i := range f.comments {
 		c := &f.comments[i]
@@ -462,6 +468,50 @@ func TestRun_GitHubOpsError_KeepsLabelAndRendersOperational(t *testing.T) {
 	if !strings.Contains(last, "## Operational error") || !strings.Contains(last, "rate limited") {
 		t.Fatalf("expected operational section in comment:\n%s", last)
 	}
+}
+
+func TestRun_GitHubOpsError_OnEnsureManagedComment_KeepsLabel(t *testing.T) {
+	t.Parallel()
+	tauth := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.failEnsureManagedOnce = errors.New("write failed")
+	fh.issue = github.Issue{
+		Number: 15,
+		Title:  "ok",
+		Body:   "ok",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(tauth),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "alice", "type": "User"},
+		}),
+	}
+	fh.comments = []github.IssueComment{
+		{
+			ID:          700,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   tauth,
+			Body:        text.ManagedCommentMarker + "\n",
+		},
+	}
+
+	fr := &fakeRunner{out: "ok plan"}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	err := ag.Run(context.Background(), 15)
+	if err == nil || !IsOperationalError(err) {
+		t.Fatalf("expected OperationalError, got %v", err)
+	}
+	if fh.removePlanCalls != 0 {
+		t.Fatalf("plan label must remain: RemovePlanLabel calls = %d", fh.removePlanCalls)
+	}
+	// The best-effort operational update may also fail (same injected error), but it must not strip the label.
 }
 
 func TestRun_LLMOpsError_KeepsLabelAndRendersOperational(t *testing.T) {

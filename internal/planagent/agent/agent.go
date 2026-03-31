@@ -377,7 +377,8 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 			}
 			if ferr := finalize(body, false); ferr != nil {
 				// Prefer the original LLM error as the operational message; do not overwrite it with the finalize error.
-				return ensureOperational(isPlanPhaseManagedBody(managedBody), text.BannerOperationalOnly, "", err)
+				// Preserve the prior plan body if we were already in plan phase.
+				return ensureOperational(isPlanPhaseManagedBody(managedBody), text.BannerOperationalOnly, prevPlan, err)
 			}
 			return OperationalError{Err: err}
 		}
