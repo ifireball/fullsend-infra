@@ -81,7 +81,7 @@ func NewClient(ctx context.Context, owner, repo, token string) (*Client, error) 
 func (c *Client) GetIssue(ctx context.Context, number int) (Issue, error) {
 	iss, _, err := c.gh.Issues.Get(ctx, c.owner, c.repo, number)
 	if err != nil {
-		return Issue{}, err
+		return Issue{}, fmt.Errorf("get issue: %w", err)
 	}
 
 	labels := make([]string, 0, len(iss.Labels))
@@ -110,7 +110,7 @@ func (c *Client) ListIssueComments(ctx context.Context, issueNumber int) ([]Issu
 	for {
 		comments, resp, err := c.gh.Issues.ListComments(ctx, c.owner, c.repo, issueNumber, opt)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("list issue comments: %w", err)
 		}
 		for _, cm := range comments {
 			if cm == nil {
@@ -136,12 +136,18 @@ func (c *Client) ListIssueComments(ctx context.Context, issueNumber int) ([]Issu
 
 func (c *Client) AddPlanLabel(ctx context.Context, issueNumber int) error {
 	_, _, err := c.gh.Issues.AddLabelsToIssue(ctx, c.owner, c.repo, issueNumber, []string{PlanLabel})
-	return err
+	if err != nil {
+		return fmt.Errorf("add plan label: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) RemovePlanLabel(ctx context.Context, issueNumber int) error {
 	_, err := c.gh.Issues.RemoveLabelForIssue(ctx, c.owner, c.repo, issueNumber, PlanLabel)
-	return err
+	if err != nil {
+		return fmt.Errorf("remove plan label: %w", err)
+	}
+	return nil
 }
 
 // FindManagedCommentByMarker finds the first issue comment containing marker.
@@ -163,11 +169,14 @@ func (c *Client) FindManagedCommentByMarker(ctx context.Context, issueNumber int
 			if cm == nil {
 				continue
 			}
+			u := cm.GetUser()
+			if u.GetLogin() != c.authLogin {
+				continue
+			}
 			body := cm.GetBody()
 			if !strings.Contains(body, marker) {
 				continue
 			}
-			u := cm.GetUser()
 			found := &IssueComment{
 				ID:          cm.GetID(),
 				AuthorLogin: u.GetLogin(),
@@ -188,7 +197,7 @@ func (c *Client) CreateIssueComment(ctx context.Context, issueNumber int, body s
 	ic := &gh.IssueComment{Body: gh.String(body)}
 	created, _, err := c.gh.Issues.CreateComment(ctx, c.owner, c.repo, issueNumber, ic)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("create issue comment: %w", err)
 	}
 	return created.GetID(), nil
 }
@@ -196,12 +205,19 @@ func (c *Client) CreateIssueComment(ctx context.Context, issueNumber int, body s
 func (c *Client) PatchIssueComment(ctx context.Context, commentID int64, body string) error {
 	ic := &gh.IssueComment{Body: gh.String(body)}
 	_, _, err := c.gh.Issues.EditComment(ctx, c.owner, c.repo, commentID, ic)
-	return err
+	if err != nil {
+		return fmt.Errorf("patch issue comment: %w", err)
+	}
+	return nil
 }
 
 // EnsureManagedComment finds a comment containing marker and patches it; if none exists, it creates one.
 // If the provided body does not contain marker, marker is appended to the end.
 func (c *Client) EnsureManagedComment(ctx context.Context, issueNumber int, marker, body string) (commentID int64, created bool, err error) {
+	marker = strings.TrimSpace(marker)
+	if marker == "" {
+		return 0, false, errors.New("marker is required")
+	}
 	if !strings.Contains(body, marker) {
 		body = strings.TrimRight(body, "\n") + "\n\n" + marker + "\n"
 	}
@@ -221,7 +237,10 @@ func (c *Client) EnsureManagedComment(ctx context.Context, issueNumber int, mark
 
 func (c *Client) AddIssueReaction(ctx context.Context, issueNumber int, content string) error {
 	_, _, err := c.gh.Reactions.CreateIssueReaction(ctx, c.owner, c.repo, issueNumber, content)
-	return err
+	if err != nil {
+		return fmt.Errorf("add issue reaction: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) RemoveIssueReaction(ctx context.Context, issueNumber int, content string) error {
@@ -240,7 +259,10 @@ func (c *Client) RemoveIssueReaction(ctx context.Context, issueNumber int, conte
 
 func (c *Client) AddIssueCommentReaction(ctx context.Context, commentID int64, content string) error {
 	_, _, err := c.gh.Reactions.CreateIssueCommentReaction(ctx, c.owner, c.repo, commentID, content)
-	return err
+	if err != nil {
+		return fmt.Errorf("add issue comment reaction: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) RemoveIssueCommentReaction(ctx context.Context, commentID int64, content string) error {
@@ -272,7 +294,7 @@ func (c *Client) removeReaction(
 	for {
 		reactions, resp, err := list(ctx, opt)
 		if err != nil {
-			return err
+			return fmt.Errorf("list reactions: %w", err)
 		}
 		for _, r := range reactions {
 			if r == nil {
@@ -286,7 +308,7 @@ func (c *Client) removeReaction(
 				continue
 			}
 			if err := del(ctx, r.GetID()); err != nil {
-				return err
+				return fmt.Errorf("delete reaction: %w", err)
 			}
 		}
 		if resp == nil || resp.NextPage == 0 {
