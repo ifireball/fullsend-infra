@@ -19,10 +19,11 @@ on:
     types: [created, edited]
 
 permissions:
+  contents: read
   issues: write
 
 concurrency:
-  group: plan-agent-${{ github.event.issue.number }}
+  group: plan-agent-${{ github.event.issue.number || github.event.number }}
   cancel-in-progress: false
 
 jobs:
