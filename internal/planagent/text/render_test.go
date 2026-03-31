@@ -96,14 +96,36 @@ func TestRenderedEndsWithNewline(t *testing.T) {
 
 func TestOperationalErrorIsEscaped(t *testing.T) {
 	t.Parallel()
+	payload := `<script>alert("x")</script> & <tag>`
+
 	out := must(RenderIntro(RenderContext{
 		Banner:           BannerNoPlanYet,
-		OperationalError: `<script>alert("x")</script> & <tag>`,
+		OperationalError: payload,
 	}))
-	assertNotContains(t, out, `<script>alert("x")</script>`)
+	assertNotContains(t, out, payload)
 	assertContains(t, out, `&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;`)
 	assertContains(t, out, `&amp;`)
 	assertContains(t, out, `&lt;tag&gt;`)
+
+	out = must(RenderPlan(RenderContext{
+		Banner:           BannerPlanUpToDate,
+		PlanBody:         "## Old plan\n",
+		OperationalError: payload,
+	}))
+	assertNotContains(t, out, payload)
+	assertContains(t, out, `&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;`)
+	assertContains(t, out, `&amp;`)
+	assertContains(t, out, `&lt;tag&gt;`)
+}
+
+func TestOperationalOnlyRequiresError(t *testing.T) {
+	t.Parallel()
+	if _, err := RenderIntro(RenderContext{Banner: BannerOperationalOnly}); err == nil {
+		t.Fatalf("expected error for operational_only without OperationalError")
+	}
+	if _, err := RenderPlan(RenderContext{Banner: BannerOperationalOnly}); err == nil {
+		t.Fatalf("expected error for operational_only without OperationalError")
+	}
 }
 
 func must(out string, err error) string {

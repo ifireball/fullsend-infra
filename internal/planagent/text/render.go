@@ -43,6 +43,9 @@ func RenderIntro(ctx RenderContext) (string, error) {
 	if err := validateIntroBanner(ctx.Banner); err != nil {
 		return "", err
 	}
+	if ctx.Banner == BannerOperationalOnly && strings.TrimSpace(ctx.OperationalError) == "" {
+		return "", fmt.Errorf("operational_only banner requires OperationalError")
+	}
 	ctx.OperationalErrorEscaped = html.EscapeString(ctx.OperationalError)
 	return render(introTmpl, ctx)
 }
@@ -52,6 +55,9 @@ func RenderIntro(ctx RenderContext) (string, error) {
 func RenderPlan(ctx RenderContext) (string, error) {
 	if err := validatePlanBanner(ctx.Banner); err != nil {
 		return "", err
+	}
+	if ctx.Banner == BannerOperationalOnly && strings.TrimSpace(ctx.OperationalError) == "" {
+		return "", fmt.Errorf("operational_only banner requires OperationalError")
 	}
 	ctx.OperationalErrorEscaped = html.EscapeString(ctx.OperationalError)
 	return render(planTmpl, ctx)
