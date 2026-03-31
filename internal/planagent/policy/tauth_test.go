@@ -92,3 +92,22 @@ func TestComputeTAuth_EmptySlice(t *testing.T) {
 		t.Fatalf("expected ok=false for empty events")
 	}
 }
+
+func TestComputeTAuth_EqualCreatedAtSameResultRegardlessOfOrder(t *testing.T) {
+	ts := time.Date(2026, 3, 15, 12, 30, 0, 0, time.UTC)
+	a := LabeledEvent{Label: "plan", CreatedAt: ts, ActorType: "User", ActorPermission: "write"}
+	b := LabeledEvent{Label: "plan", CreatedAt: ts, ActorType: "User", ActorPermission: "admin"}
+
+	for _, events := range [][]LabeledEvent{
+		{a, b},
+		{b, a},
+	} {
+		got, ok := ComputeTAuth(events)
+		if !ok {
+			t.Fatalf("expected ok for events %v", events)
+		}
+		if !got.Equal(ts) {
+			t.Fatalf("expected %v, got %v (order should not change the timestamp)", ts, got)
+		}
+	}
+}
