@@ -7,20 +7,20 @@ Planning is temporarily failing due to an error (this is **not** the same as una
 
 You can **re-run the workflow** or **retry later** after the outage or failure clears.
 
-Details:
+<details>
+<summary>Error details</summary>
 
-```
-{{ .OperationalError }}
-```
+<pre>{{ .OperationalErrorEscaped }}</pre>
+</details>
 {{- end }}
-{{- if eq .Banner 1 }}
+{{- if eq .Banner "no_plan_yet" }}
 
 ## No plan yet
 
 Add the **`plan`** label to this issue to generate an implementation plan. Until then, the plan agent will not invoke a model.
 
 If the thread contains content you do not trust relative to project policy, review it before adding **`plan`**.
-{{- else if eq .Banner 3 }}
+{{- else if eq .Banner "unauthorized" }}
 
 ## Plan outdated — unauthorized content
 

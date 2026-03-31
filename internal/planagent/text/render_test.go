@@ -12,7 +12,7 @@ func TestRenderIntro_markerAndBanners(t *testing.T) {
 
 	t.Run("banner 1 no plan yet", func(t *testing.T) {
 		t.Parallel()
-		out := RenderIntro(RenderContext{Banner: BannerNoPlanYet})
+		out := must(RenderIntro(RenderContext{Banner: BannerNoPlanYet}))
 		assertContains(t, out, marker)
 		assertContains(t, out, "## No plan yet")
 		assertContains(t, out, "`plan`")
@@ -20,7 +20,7 @@ func TestRenderIntro_markerAndBanners(t *testing.T) {
 
 	t.Run("banner 3 unauthorized", func(t *testing.T) {
 		t.Parallel()
-		out := RenderIntro(RenderContext{Banner: BannerUnauthorized})
+		out := must(RenderIntro(RenderContext{Banner: BannerUnauthorized}))
 		assertContains(t, out, marker)
 		assertContains(t, out, "## Plan outdated — unauthorized content")
 		assertContains(t, out, "Do not re-add the `plan` label blindly")
@@ -28,10 +28,10 @@ func TestRenderIntro_markerAndBanners(t *testing.T) {
 
 	t.Run("operational error distinct from unauthorized", func(t *testing.T) {
 		t.Parallel()
-		out := RenderIntro(RenderContext{
+		out := must(RenderIntro(RenderContext{
 			Banner:           BannerNoPlanYet,
 			OperationalError: "GitHub API: 503",
-		})
+		}))
 		assertContains(t, out, marker)
 		assertContains(t, out, "## Operational error")
 		assertContains(t, out, "temporarily failing")
@@ -48,7 +48,7 @@ func TestRenderPlan_markerAndBanners(t *testing.T) {
 	t.Run("banner 2 plan up to date", func(t *testing.T) {
 		t.Parallel()
 		body := "## Tasks\n\n- [ ] one\n"
-		out := RenderPlan(RenderContext{Banner: BannerPlanUpToDate, PlanBody: body})
+		out := must(RenderPlan(RenderContext{Banner: BannerPlanUpToDate, PlanBody: body}))
 		assertContains(t, out, marker)
 		assertContains(t, out, "## Plan up to date")
 		assertContains(t, out, "## Tasks")
@@ -56,7 +56,7 @@ func TestRenderPlan_markerAndBanners(t *testing.T) {
 
 	t.Run("banner 3 unauthorized", func(t *testing.T) {
 		t.Parallel()
-		out := RenderPlan(RenderContext{Banner: BannerUnauthorized})
+		out := must(RenderPlan(RenderContext{Banner: BannerUnauthorized}))
 		assertContains(t, out, marker)
 		assertContains(t, out, "## Plan outdated — unauthorized content")
 		assertContains(t, out, "Do not re-add the `plan` label blindly")
@@ -64,7 +64,7 @@ func TestRenderPlan_markerAndBanners(t *testing.T) {
 
 	t.Run("banner 4 trusted no label", func(t *testing.T) {
 		t.Parallel()
-		out := RenderPlan(RenderContext{Banner: BannerTrustedNoLabel})
+		out := must(RenderPlan(RenderContext{Banner: BannerTrustedNoLabel}))
 		assertContains(t, out, marker)
 		assertContains(t, out, "## Plan outdated — all trusted but no `plan` label")
 		assertContains(t, out, "Re-add **`plan`** to refresh")
@@ -73,11 +73,11 @@ func TestRenderPlan_markerAndBanners(t *testing.T) {
 	t.Run("operational error with stale plan body", func(t *testing.T) {
 		t.Parallel()
 		stale := "## Old plan\n"
-		out := RenderPlan(RenderContext{
+		out := must(RenderPlan(RenderContext{
 			Banner:           BannerPlanUpToDate,
 			PlanBody:         stale,
 			OperationalError: "LLM timeout",
-		})
+		}))
 		assertContains(t, out, marker)
 		assertContains(t, out, "## Operational error")
 		assertContains(t, out, "LLM timeout")
@@ -88,10 +88,17 @@ func TestRenderPlan_markerAndBanners(t *testing.T) {
 
 func TestRenderedEndsWithNewline(t *testing.T) {
 	t.Parallel()
-	out := RenderIntro(RenderContext{Banner: BannerNoPlanYet})
+	out := must(RenderIntro(RenderContext{Banner: BannerNoPlanYet}))
 	if !strings.HasSuffix(out, "\n") {
 		t.Fatalf("rendered output must end with newline, got %q", out)
 	}
+}
+
+func must(out string, err error) string {
+	if err != nil {
+		panic(err)
+	}
+	return out
 }
 
 func assertContains(t *testing.T, hay, needle string) {
