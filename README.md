@@ -3,6 +3,13 @@ Integrating AI agents into the Konflux secure supply chain
 
 ![Container Tests](https://github.com/ifireball/fullsend-infra/workflows/Container%20Tests/badge.svg)
 
+## Issue plan agent
+
+A GitHub Actions workflow (`.github/workflows/issue-plan-agent.yml`) maintains a **single bot comment** on issues and can generate an implementation **plan** when a maintainer adds the **`plan`** label and the thread passes authorization checks. Only logins listed in the **`PLAN_AGENT_MAINTAINERS`** repository variable count as maintainers for that policy; if a non-listed user or a bot applied the label, or if the issue or comments changed after the last authorized label event, the agent **removes** **`plan`** and does **not** send thread content to a model until a maintainer reviews and re-adds the label.
+
+- **Security policy:** [docs/plan-agent/security.md](docs/plan-agent/security.md)  
+- **Setup (GitHub + Anthropic or Vertex):** [docs/plan-agent/setup.md](docs/plan-agent/setup.md)
+
 ## UBI 10 Development Container
 
 This repository includes a UBI 10-based container image that provides a complete development environment with Claude Code and essential build tools.
