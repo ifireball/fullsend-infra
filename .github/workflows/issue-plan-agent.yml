@@ -1,0 +1,62 @@
+# Issue plan agent: updates the managed plan comment when the `plan` label and policy allow.
+#
+# Required repository variable:
+#   PLAN_AGENT_MAINTAINERS — comma-separated GitHub usernames allowed to authorize planning
+#     (maintainers). Example: alice,bob-carol
+#
+# Optional repository variable:
+#   PLAN_AGENT_LLM_BACKEND — anthropic (default) | vertex | gemini
+#
+# Secrets are only attached to the second step when classify decides an LLM run is allowed.
+# Configure one backend, e.g. ANTHROPIC_API_KEY, or Vertex (see comments on the run step).
+
+name: Issue Plan Agent
+
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: plan-agent-${{ github.event.issue.number || github.event.number }}
+  cancel-in-progress: false
+
+jobs:
+  plan-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      - name: Build ubi-claude-dev image
+        run: docker build -t ubi-claude-dev:latest -f Containerfile .
+
+      - name: Plan agent (classify, no LLM secrets)
+        id: classify
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLAN_AGENT_MAINTAINERS: ${{ vars.PLAN_AGENT_MAINTAINERS }}
+          PLAN_AGENT_LLM_BACKEND: ${{ vars.PLAN_AGENT_LLM_BACKEND }}
+        run: go run ./cmd/plan-agent --mode=classify
+
+      - name: Plan agent (run with LLM)
+        if: steps.classify.outputs.llm_allowed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLAN_AGENT_MAINTAINERS: ${{ vars.PLAN_AGENT_MAINTAINERS }}
+          PLAN_AGENT_LLM_BACKEND: ${{ vars.PLAN_AGENT_LLM_BACKEND }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Vertex: set PLAN_AGENT_VERTEX_* vars and provide credentials, e.g. write JSON from a
+          # secret to a file and set GOOGLE_APPLICATION_CREDENTIALS to that path in this step.
+        run: go run ./cmd/plan-agent --mode=run

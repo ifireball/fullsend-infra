@@ -1,0 +1,35 @@
+<!-- fullsend-plan-agent -->
+{{- if .OperationalError }}
+
+## Operational error
+
+Planning is temporarily failing due to an error (this is **not** the same as unauthorized content on the thread). The **`plan`** label was left unchanged.
+
+You can **re-run the workflow** or **retry later** after the outage or failure clears.
+
+<details>
+<summary>Error details</summary>
+
+<pre>{{ .OperationalErrorEscaped }}</pre>
+</details>
+{{- end }}
+{{- if eq .Banner "plan_up_to_date" }}
+
+## Plan up to date
+
+The thread is authorized and the plan below reflects the latest successful run.
+
+{{ .PlanBody -}}
+{{- else if eq .Banner "unauthorized" }}
+
+## Plan outdated — unauthorized content
+
+Untrusted or blocked changes appeared after authorization; the **`plan`** label was removed and the model will not run until the thread is clean.
+
+**Do not re-add the `plan` label blindly.** Review comments and edits, fix or revert problematic content, then add **`plan`** again only after you are satisfied the thread is safe to plan against.
+{{- else if eq .Banner "trusted_no_label" }}
+
+## Plan outdated — all trusted but no `plan` label
+
+The thread is clean relative to policy, but **`plan`** is absent (for example it was removed manually). Re-add **`plan`** to refresh the implementation plan.
+{{- end }}
