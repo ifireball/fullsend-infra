@@ -12,6 +12,9 @@ import (
 
 const envClaudeArgs = "PLAN_AGENT_CLAUDE_ARGS"
 
+// maxAnthropicDockerStderrInError caps stderr bytes included in errors (prompt is never included).
+const maxAnthropicDockerStderrInError = 4096
+
 // AnthropicRunner invokes Claude through a local Docker image (ubi-claude-dev).
 //
 // The exact CLI/entrypoint flags are intentionally configurable via PLAN_AGENT_CLAUDE_ARGS.
@@ -53,8 +56,7 @@ func (r *AnthropicRunner) GeneratePlan(ctx context.Context, prompt string) (stri
 		Stdin:     []byte(prompt),
 	})
 	if err != nil {
-		// Caller can decide how to surface stderr; do not include prompt here.
-		return "", err
+		return "", anthropicDockerRunError(err, res.Stderr)
 	}
 	return strings.TrimSpace(res.Stdout), nil
 }
@@ -108,4 +110,18 @@ func splitArgsEnv(s string) ([]string, error) {
 	}
 	flush()
 	return out, nil
+}
+
+func anthropicDockerRunError(err error, stderr string) error {
+	stderr = strings.TrimSpace(strings.ReplaceAll(stderr, "\r\n", "\n"))
+	runes := []rune(stderr)
+	if len(runes) > maxAnthropicDockerStderrInError {
+		stderr = string(runes[:maxAnthropicDockerStderrInError]) + "...(truncated)"
+	} else {
+		stderr = string(runes)
+	}
+	if stderr == "" {
+		return err
+	}
+	return fmt.Errorf("%w: stderr: %s", err, stderr)
 }

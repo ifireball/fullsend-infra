@@ -20,6 +20,8 @@ const (
 	envVertexProject  = "PLAN_AGENT_VERTEX_PROJECT"
 	envVertexLocation = "PLAN_AGENT_VERTEX_LOCATION"
 	envVertexModel    = "PLAN_AGENT_VERTEX_MODEL"
+
+	defaultVertexHTTPTimeout = 60 * time.Second
 )
 
 // VertexRunner calls the Vertex AI generateContent REST API.
@@ -73,7 +75,7 @@ func NewVertexRunnerFromEnv(ctx context.Context) (*VertexRunner, error) {
 		Project:     project,
 		Location:    location,
 		Model:       model,
-		HTTP:        http.DefaultClient,
+		HTTP:        newVertexHTTPClient(),
 		TokenSource: creds.TokenSource,
 	}, nil
 }
@@ -86,7 +88,7 @@ func (r *VertexRunner) GeneratePlan(ctx context.Context, prompt string) (string,
 		return "", errors.New("VertexRunner requires Project, Location, and Model")
 	}
 	if r.HTTP == nil {
-		r.HTTP = http.DefaultClient
+		r.HTTP = newVertexHTTPClient()
 	}
 	if r.TokenSource == nil {
 		return "", errors.New("VertexRunner requires TokenSource")
@@ -122,7 +124,11 @@ func (r *VertexRunner) GeneratePlan(ctx context.Context, prompt string) (string,
 		return "", fmt.Errorf("new request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", tok.TokenType+" "+tok.AccessToken)
+	tokenType := strings.TrimSpace(tok.TokenType)
+	if tokenType == "" {
+		tokenType = "Bearer"
+	}
+	req.Header.Set("Authorization", tokenType+" "+tok.AccessToken)
 
 	resp, err := r.HTTP.Do(req)
 	if err != nil {
@@ -201,5 +207,6 @@ func (r vertexGenerateContentResponse) FirstText() (string, bool) {
 	return "", false
 }
 
-// Ensure we don't accidentally depend on timeouts elsewhere.
-var _ = time.Second
+func newVertexHTTPClient() *http.Client {
+	return &http.Client{Timeout: defaultVertexHTTPTimeout}
+}

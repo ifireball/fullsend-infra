@@ -6,6 +6,7 @@ import "time"
 type Comment struct {
 	ID           int64
 	AuthorType   string
+	AuthorLogin  string
 	IsMaintainer bool
 	UpdatedAt    time.Time
 	Body         string

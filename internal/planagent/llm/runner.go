@@ -11,6 +11,8 @@ import (
 	"github.com/ifireball/fullsend-infra/internal/planagent/policy"
 )
 
+const maxPromptMetadataRunes = 256
+
 // Runner turns a prompt into an implementation plan.
 type Runner interface {
 	GeneratePlan(ctx context.Context, prompt string) (string, error)
@@ -63,7 +65,8 @@ func BuildPlanPrompt(in BuildPromptInput) (string, error) {
 		}
 		added++
 		buf.WriteString(fmt.Sprintf("### Comment %d\n", c.ID))
-		buf.WriteString(fmt.Sprintf("- author_type: %s\n", strings.TrimSpace(c.AuthorType)))
+		buf.WriteString(fmt.Sprintf("- author_type: %s\n", sanitizePromptMetadata(c.AuthorType)))
+		buf.WriteString(fmt.Sprintf("- author_login: %s\n", sanitizePromptMetadata(c.AuthorLogin)))
 		buf.WriteString(fmt.Sprintf("- updated_at: %s\n\n", c.UpdatedAt.UTC().Format(time.RFC3339)))
 		txt, _ := policy.SanitizeText(c.Body, policy.SanitizeOptions{MaxRunes: policy.DefaultMaxRunesForUntrustedInput})
 		if strings.TrimSpace(txt) == "" {
@@ -81,4 +84,16 @@ func BuildPlanPrompt(in BuildPromptInput) (string, error) {
 	buf.WriteString("Return only a concrete step-by-step implementation plan suitable for a PR.\n")
 
 	return buf.String(), nil
+}
+
+// sanitizePromptMetadata normalizes untrusted single-line metadata for markdown prompts:
+// collapses whitespace (including newlines), trims, strips format controls, and caps length.
+func sanitizePromptMetadata(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.Join(strings.Fields(s), " ")
+	out, _ := policy.SanitizeText(s, policy.SanitizeOptions{MaxRunes: maxPromptMetadataRunes})
+	return strings.TrimSpace(out)
 }
