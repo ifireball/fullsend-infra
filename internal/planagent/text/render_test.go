@@ -94,6 +94,18 @@ func TestRenderedEndsWithNewline(t *testing.T) {
 	}
 }
 
+func TestOperationalErrorIsEscaped(t *testing.T) {
+	t.Parallel()
+	out := must(RenderIntro(RenderContext{
+		Banner:           BannerNoPlanYet,
+		OperationalError: `<script>alert("x")</script> & <tag>`,
+	}))
+	assertNotContains(t, out, `<script>alert("x")</script>`)
+	assertContains(t, out, `&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;`)
+	assertContains(t, out, `&amp;`)
+	assertContains(t, out, `&lt;tag&gt;`)
+}
+
 func must(out string, err error) string {
 	if err != nil {
 		panic(err)

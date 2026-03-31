@@ -38,7 +38,7 @@ var introTmpl = template.Must(template.ParseFS(tmplFS, "intro_comment.md.tmpl"))
 var planTmpl = template.Must(template.ParseFS(tmplFS, "plan_comment.md.tmpl"))
 
 // RenderIntro renders the managed comment while the thread is still in the intro phase
-// (no successful plan run yet). Valid banners: BannerNoPlanYet, BannerUnauthorized.
+// (no successful plan run yet). Valid banners: BannerNoPlanYet, BannerUnauthorized, BannerOperationalOnly.
 func RenderIntro(ctx RenderContext) (string, error) {
 	if err := validateIntroBanner(ctx.Banner); err != nil {
 		return "", err
@@ -48,7 +48,7 @@ func RenderIntro(ctx RenderContext) (string, error) {
 }
 
 // RenderPlan renders the managed comment after at least one successful plan run.
-// Valid banners: BannerPlanUpToDate, BannerUnauthorized, BannerTrustedNoLabel.
+// Valid banners: BannerPlanUpToDate, BannerUnauthorized, BannerTrustedNoLabel, BannerOperationalOnly.
 func RenderPlan(ctx RenderContext) (string, error) {
 	if err := validatePlanBanner(ctx.Banner); err != nil {
 		return "", err
