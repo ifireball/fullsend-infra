@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -23,6 +24,11 @@ type RunOptions struct {
 
 	// Stdin is streamed to the container stdin.
 	Stdin []byte
+
+	// PassEnvKeys are passed into the container via `docker run -e KEY`.
+	// Values come from the current process environment. This avoids embedding
+	// secret values in the command line.
+	PassEnvKeys []string
 
 	// Env provides additional environment variables for the docker client process.
 	// Do not put secrets here if you might log the command elsewhere.
@@ -52,14 +58,27 @@ func Run(ctx context.Context, opt RunOptions) (Result, error) {
 		return Result{}, fmt.Errorf("abs workspace: %w", err)
 	}
 
+	passEnv := make([]string, 0, len(opt.PassEnvKeys))
+	for _, k := range opt.PassEnvKeys {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		passEnv = append(passEnv, k)
+	}
+	sort.Strings(passEnv)
+
 	args := []string{
 		"run",
 		"--rm",
 		"-i",
 		"-v", ws + ":/workspace",
 		"-w", "/workspace",
-		img,
 	}
+	for _, k := range passEnv {
+		args = append(args, "-e", k)
+	}
+	args = append(args, img)
 	args = append(args, opt.Args...)
 
 	cmd := exec.CommandContext(ctx, "docker", args...)

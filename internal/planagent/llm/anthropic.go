@@ -11,9 +11,10 @@ import (
 )
 
 const envClaudeArgs = "PLAN_AGENT_CLAUDE_ARGS"
+const envAnthropicAPIKey = "ANTHROPIC_API_KEY"
 
-// maxAnthropicDockerStderrInError caps stderr bytes included in errors (prompt is never included).
-const maxAnthropicDockerStderrInError = 4096
+// maxAnthropicDockerStderrRunesInError caps stderr runes included in errors (prompt is never included).
+const maxAnthropicDockerStderrRunesInError = 4096
 
 // AnthropicRunner invokes Claude through a local Docker image (ubi-claude-dev).
 //
@@ -50,10 +51,11 @@ func (r *AnthropicRunner) GeneratePlan(ctx context.Context, prompt string) (stri
 	}
 
 	res, err := docker.Run(ctx, docker.RunOptions{
-		Workspace: ws,
-		Image:     img,
-		Args:      args,
-		Stdin:     []byte(prompt),
+		Workspace:   ws,
+		Image:       img,
+		Args:        args,
+		Stdin:       []byte(prompt),
+		PassEnvKeys: passEnvKeysForAnthropic(),
 	})
 	if err != nil {
 		return "", anthropicDockerRunError(err, res.Stderr)
@@ -115,8 +117,8 @@ func splitArgsEnv(s string) ([]string, error) {
 func anthropicDockerRunError(err error, stderr string) error {
 	stderr = strings.TrimSpace(strings.ReplaceAll(stderr, "\r\n", "\n"))
 	runes := []rune(stderr)
-	if len(runes) > maxAnthropicDockerStderrInError {
-		stderr = string(runes[:maxAnthropicDockerStderrInError]) + "...(truncated)"
+	if len(runes) > maxAnthropicDockerStderrRunesInError {
+		stderr = string(runes[:maxAnthropicDockerStderrRunesInError]) + "...(truncated)"
 	} else {
 		stderr = string(runes)
 	}
@@ -124,4 +126,12 @@ func anthropicDockerRunError(err error, stderr string) error {
 		return err
 	}
 	return fmt.Errorf("%w: stderr: %s", err, stderr)
+}
+
+func passEnvKeysForAnthropic() []string {
+	// Only pass through keys that are present to avoid surprising empty env.
+	if strings.TrimSpace(os.Getenv(envAnthropicAPIKey)) == "" {
+		return nil
+	}
+	return []string{envAnthropicAPIKey}
 }
