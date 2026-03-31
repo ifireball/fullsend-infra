@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -193,7 +195,7 @@ func TestRun_PlanPresent_UnauthorizedComment_RemovesLabelNoLLM(t *testing.T) {
 	fr := &fakeRunner{out: "must not run"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	if err := ag.Run(context.Background(), 42); err != nil {
+	if err := ag.Run(context.Background(), 42, ModeRun); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if fr.calls != 0 {
@@ -254,7 +256,7 @@ func TestRun_PlanPresent_Clean_CallsLLMUpdatesPlan(t *testing.T) {
 	fr := &fakeRunner{out: "- step one\n- step two"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	if err := ag.Run(context.Background(), 1); err != nil {
+	if err := ag.Run(context.Background(), 1, ModeRun); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if fr.calls != 1 {
@@ -272,6 +274,127 @@ func TestRun_PlanPresent_Clean_CallsLLMUpdatesPlan(t *testing.T) {
 	}
 	if got := fh.commentReactionAdds[3]; len(got) == 0 || got[len(got)-1] != "+1" {
 		t.Fatalf("comment 3 reactions: %+v", got)
+	}
+}
+
+func TestRun_Classify_AuthorizedPlan_WritesLlmAllowedTrue(t *testing.T) {
+	tauth := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	outPath := filepath.Join(t.TempDir(), "gh_out")
+	if err := os.WriteFile(outPath, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_OUTPUT", outPath)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.issue = github.Issue{
+		Number: 1,
+		Title:  "Title",
+		Body:   "Desc",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(tauth),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "alice", "type": "User"},
+		}),
+	}
+	fh.comments = []github.IssueComment{
+		{
+			ID:          200,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   tauth,
+			Body:        text.ManagedCommentMarker + "\n",
+		},
+		{
+			ID:          3,
+			AuthorLogin: "alice",
+			AuthorType:  "User",
+			UpdatedAt:   tauth.Add(time.Minute),
+			Body:        "maintainer note",
+		},
+	}
+
+	fr := &fakeRunner{out: "must not run"}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	if err := ag.Run(context.Background(), 1, ModeClassify); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if fr.calls != 0 {
+		t.Fatalf("LLM calls = %d, want 0", fr.calls)
+	}
+	b, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(b)) != "llm_allowed=true" {
+		t.Fatalf("GITHUB_OUTPUT: %q", string(b))
+	}
+}
+
+func TestRun_Classify_Unauthorized_WritesLlmAllowedFalse(t *testing.T) {
+	tauth := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	after := tauth.Add(time.Hour)
+
+	outPath := filepath.Join(t.TempDir(), "gh_out")
+	if err := os.WriteFile(outPath, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_OUTPUT", outPath)
+
+	fh := newFakeGH()
+	fh.authLogin = "plan-bot"
+	fh.issue = github.Issue{
+		Number: 42,
+		Title:  "T",
+		Body:   "body",
+		Labels: []string{github.PlanLabel},
+	}
+	fh.timeline = []json.RawMessage{
+		mustJSON(t, map[string]any{
+			"event":      "labeled",
+			"created_at": tRFC3339(tauth),
+			"label":      map[string]any{"name": "plan"},
+			"actor":      map[string]any{"login": "alice", "type": "User"},
+		}),
+	}
+	fh.comments = []github.IssueComment{
+		{
+			ID:          100,
+			AuthorLogin: fh.authLogin,
+			AuthorType:  "User",
+			UpdatedAt:   tauth,
+			Body:        "intro\n\n" + text.ManagedCommentMarker + "\n",
+		},
+		{
+			ID:          2,
+			AuthorLogin: "eve",
+			AuthorType:  "User",
+			UpdatedAt:   after,
+			Body:        "unauthorized comment",
+		},
+	}
+
+	fr := &fakeRunner{out: "must not run"}
+	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
+
+	if err := ag.Run(context.Background(), 42, ModeClassify); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if fr.calls != 0 {
+		t.Fatalf("LLM calls = %d, want 0", fr.calls)
+	}
+	b, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(b)) != "llm_allowed=false" {
+		t.Fatalf("GITHUB_OUTPUT: %q", string(b))
 	}
 }
 
@@ -308,7 +431,7 @@ func TestRun_PlanAddedByBot_RemovesLabel(t *testing.T) {
 	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	if err := ag.Run(context.Background(), 7); err != nil {
+	if err := ag.Run(context.Background(), 7, ModeRun); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if fr.calls != 0 {
@@ -356,7 +479,7 @@ func TestRun_PlanAddedByNonMaintainerUser_RemovesLabel(t *testing.T) {
 	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	if err := ag.Run(context.Background(), 8); err != nil {
+	if err := ag.Run(context.Background(), 8, ModeRun); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if fr.calls != 0 {
@@ -409,7 +532,7 @@ func TestRun_IssueEditedAfterTAuthByNonMaintainer_RemovesLabelNoLLM(t *testing.T
 	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	if err := ag.Run(context.Background(), 10); err != nil {
+	if err := ag.Run(context.Background(), 10, ModeRun); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if fr.calls != 0 {
@@ -457,7 +580,7 @@ func TestRun_GitHubOpsError_KeepsLabelAndRendersOperational(t *testing.T) {
 	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	err := ag.Run(context.Background(), 11)
+	err := ag.Run(context.Background(), 11, ModeRun)
 	if err == nil || !IsOperationalError(err) {
 		t.Fatalf("expected OperationalError, got %v", err)
 	}
@@ -504,7 +627,7 @@ func TestRun_GitHubOpsError_OnEnsureManagedComment_KeepsLabel(t *testing.T) {
 	fr := &fakeRunner{out: "ok plan"}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	err := ag.Run(context.Background(), 15)
+	err := ag.Run(context.Background(), 15, ModeRun)
 	if err == nil || !IsOperationalError(err) {
 		t.Fatalf("expected OperationalError, got %v", err)
 	}
@@ -549,7 +672,7 @@ func TestRun_LLMOpsError_KeepsLabelAndRendersOperational(t *testing.T) {
 	fr := &fakeRunner{err: llmErr}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	err := ag.Run(context.Background(), 9)
+	err := ag.Run(context.Background(), 9, ModeRun)
 	if err == nil || !IsOperationalError(err) {
 		t.Fatalf("expected OperationalError, got %v", err)
 	}
@@ -605,7 +728,7 @@ func TestRun_LLMEmptyOutput_TreatedAsOperational(t *testing.T) {
 	fr := &fakeRunner{out: ""}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	err := ag.Run(context.Background(), 13)
+	err := ag.Run(context.Background(), 13, ModeRun)
 	if err == nil || !IsOperationalError(err) {
 		t.Fatalf("expected OperationalError, got %v", err)
 	}
@@ -655,7 +778,7 @@ func TestRun_LLMEmptyOutput_PlanPhase_PreservesPriorPlan(t *testing.T) {
 	fr := &fakeRunner{out: ""}
 	ag := &Agent{Config: maintainerCfg(), GH: fh, LLM: fr}
 
-	err := ag.Run(context.Background(), 14)
+	err := ag.Run(context.Background(), 14, ModeRun)
 	if err == nil || !IsOperationalError(err) {
 		t.Fatalf("expected OperationalError, got %v", err)
 	}

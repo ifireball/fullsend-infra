@@ -38,6 +38,17 @@ type Runner interface {
 	GeneratePlan(ctx context.Context, prompt string) (string, error)
 }
 
+// RunMode selects classify-only (no LLM) vs full run for GitHub Actions secret gating.
+type RunMode uint8
+
+const (
+	// ModeRun is the default: perform LLM when policy allows.
+	ModeRun RunMode = iota
+	// ModeClassify performs policy/GitHub updates but stops before the LLM call when it would run;
+	// it writes step output llm_allowed (via GITHUB_OUTPUT) for workflow conditionals.
+	ModeClassify
+)
+
 // Agent wires policy, GitHub, and the LLM runner.
 type Agent struct {
 	Config config.Config
@@ -187,7 +198,19 @@ func (a *Agent) removeBotCommentReactions(ctx context.Context, commentID int64) 
 //
 // Returns OperationalError on GitHub/LLM failures that must leave an existing plan label in place.
 // Returns nil when the run completed its policy actions (including removing plan for unauthorized content).
-func (a *Agent) Run(ctx context.Context, issueNumber int) error {
+func (a *Agent) Run(ctx context.Context, issueNumber int, mode RunMode) (err error) {
+	var llmAllowedOut bool
+	if mode == ModeClassify {
+		defer func() {
+			v := "false"
+			if llmAllowedOut {
+				v = "true"
+			}
+			if werr := appendGitHubOutput("llm_allowed", v); werr != nil && err == nil {
+				err = OperationalError{Err: fmt.Errorf("GITHUB_OUTPUT: %w", werr)}
+			}
+		}()
+	}
 	if a == nil || a.GH == nil {
 		return OperationalError{Err: errors.New("nil agent or GitHub client")}
 	}
@@ -331,6 +354,10 @@ func (a *Agent) Run(ctx context.Context, issueNumber int) error {
 
 	// --- Plan present and fully authorized => LLM
 	if planOn && !contentUnauthorized {
+		if mode == ModeClassify {
+			llmAllowedOut = true
+			return nil
+		}
 		if a.LLM == nil {
 			return OperationalError{Err: errors.New("LLM runner is nil")}
 		}

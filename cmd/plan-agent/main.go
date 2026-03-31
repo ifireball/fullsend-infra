@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log"
 	"os"
 	"strings"
@@ -22,7 +23,15 @@ func main() {
 }
 
 func run() error {
+	modeFlag := flag.String("mode", "run", `execution mode: "run" (default, may call LLM) or "classify" (no LLM; writes llm_allowed to GITHUB_OUTPUT)`)
+	flag.Parse()
+
 	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	mode, err := parseRunMode(*modeFlag)
 	if err != nil {
 		return err
 	}
@@ -33,9 +42,12 @@ func run() error {
 		return err
 	}
 
-	runner, err := newRunner(ctx)
-	if err != nil {
-		return err
+	var runner llm.Runner
+	if mode == agent.ModeRun {
+		runner, err = newRunner(ctx)
+		if err != nil {
+			return err
+		}
 	}
 
 	ag := &agent.Agent{
@@ -43,8 +55,18 @@ func run() error {
 		GH:     ghClient,
 		LLM:    runner,
 	}
-	err = ag.Run(ctx, cfg.IssueNumber)
-	return err
+	return ag.Run(ctx, cfg.IssueNumber, mode)
+}
+
+func parseRunMode(s string) (agent.RunMode, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "run", "":
+		return agent.ModeRun, nil
+	case "classify":
+		return agent.ModeClassify, nil
+	default:
+		return 0, errors.New(`--mode must be "run" or "classify"`)
+	}
 }
 
 func newRunner(ctx context.Context) (llm.Runner, error) {
