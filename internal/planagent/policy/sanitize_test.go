@@ -51,6 +51,34 @@ func TestSanitize_CleanTextUnchanged(t *testing.T) {
 	}
 }
 
+func TestSanitize_MaxRunesEqualsKeptCount_NotTruncated(t *testing.T) {
+	in := "abc"
+	out, res := SanitizeText(in, SanitizeOptions{MaxRunes: 3})
+	if out != "abc" {
+		t.Fatalf("got %q want abc", out)
+	}
+	if res.Truncated || containsFlag(res.Flags, "truncated") {
+		t.Fatalf("expected no truncation at exact limit, got %+v", res)
+	}
+}
+
+func TestSanitize_StrippedAndTruncated_BothFlags(t *testing.T) {
+	in := "a\u200bbcd"
+	out, res := SanitizeText(in, SanitizeOptions{MaxRunes: 2})
+	if out != "ab" {
+		t.Fatalf("got %q want ab", out)
+	}
+	if !containsFlag(res.Flags, "stripped_format_controls") {
+		t.Fatalf("expected stripped_format_controls, got %v", res.Flags)
+	}
+	if !containsFlag(res.Flags, "truncated") {
+		t.Fatalf("expected truncated, got %v", res.Flags)
+	}
+	if !res.Modified || !res.Truncated {
+		t.Fatalf("expected Modified and Truncated true, got %+v", res)
+	}
+}
+
 func containsFlag(flags []string, want string) bool {
 	for _, f := range flags {
 		if f == want {

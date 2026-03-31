@@ -18,27 +18,35 @@ type SanitizeResult struct {
 // SanitizeText removes invisible and format-control codepoints and optionally truncates.
 // Stripping includes all Unicode format characters (Cf) and explicitly covers common
 // zero-width (e.g. U+200B) and bidi override/control codepoints (e.g. U+202E, U+202C).
+//
+// Invalid UTF-8 is replaced with U+FFFD per range over string in Go.
 func SanitizeText(s string, opts SanitizeOptions) (string, SanitizeResult) {
 	var flags []string
 	var out []rune
 	stripped := false
+	truncated := false
+	max := opts.MaxRunes
 
 	for _, r := range s {
 		if shouldStripRune(r) {
 			stripped = true
 			continue
 		}
-		out = append(out, r)
+		if max > 0 {
+			if len(out) < max {
+				out = append(out, r)
+			} else {
+				truncated = true
+			}
+		} else {
+			out = append(out, r)
+		}
 	}
 
 	if stripped {
 		flags = append(flags, "stripped_format_controls")
 	}
-
-	truncated := false
-	if opts.MaxRunes > 0 && len(out) > opts.MaxRunes {
-		out = out[:opts.MaxRunes]
-		truncated = true
+	if truncated {
 		flags = append(flags, "truncated")
 	}
 
